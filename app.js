@@ -8,7 +8,47 @@ const metric=(label,value)=>'<div class="metric">'+label+'<strong>'+value+'</str
 const metrics=(...items)=>'<div class="metrics">'+items.map(x=>metric(...x)).join('')+'</div>';
 const note=s=>'<p class="note">'+s+'</p>';
 const modes=[
-{tab:'01 短欄間距',title:'100 / 110m 短欄步點規劃',desc:'依標準欄距、縮短幅度及個人實測起跳與落地距離，以等步長估算步點。',fields:[select('gender','組別',[['women','女子 100mH'],['men','男子 110mH']],'women'),num('height','身高（cm，記錄用）',165,120,220,1),select('steps','欄間步數',[3,5],3),select('short','縮短距離（英呎）',[0,1,2,3],0),num('takeoff','起跳距離（m）',2,0.5,3.5),num('landing','落地距離（m）',1,0.2,2.5)],run(v){const d=rules[v.gender].gap-v.short*.3048,L=(d-v.takeoff-v.landing)/v.steps;if(L<=0)throw Error('起跳與落地距離總和須小於欄距。');return metrics(['設定欄距',f(d)+' m'],['平均步長',f(L)+' m'],['起跳位置',f(d-v.takeoff)+' m'])+'<p>自上一欄位置起算：'+Array.from({length:v.steps},(_,i)=>'第 '+(i+1)+' 步 '+f(v.landing+L*(i+1))+' m').join(' ｜ ')+'</p>'+note('公式：步長 =（欄距 − 起跳距離 − 落地距離）÷ 步數。等步長僅為初始標記，需依實測調整。');}},
+{
+  tab: '01 短欄間距',
+  title: '100 / 110m 短欄步點規劃',
+  desc: '先設定 3 步基準欄距。切換至 5 步時，維持平均步長，以增加欄距容納多出的兩步。',
+  fields: [
+    select('gender', '組別', [['women', '女子 100mH'], ['men', '男子 110mH']], 'women'),
+    num('height', '身高（cm，記錄用）', 165, 120, 220, 1),
+    select('steps', '欄間步數', [3, 5], 3),
+    select('short', '3 步基準縮短級數', [0, 1, 2, 3], 0),
+    select('shortUnit', '每級縮短距離', [
+      ['foot', '0.3048 m（精確 1 英呎）'],
+      ['paper', '0.32 m（文獻 Chart 1）']
+    ], 'foot'),
+    num('takeoff', '起跳距離（m）', 2, 0.5, 3.5),
+    num('landing', '落地距離（m）', 1, 0.2, 2.5)
+  ],
+  run(v) {
+    const reductionPerLevel = v.shortUnit === 'paper' ? 0.32 : 0.3048;
+    const threeStepSpacing = rules[v.gender].gap - v.short * reductionPerLevel;
+    const clearance = v.takeoff + v.landing;
+    const averageStep = (threeStepSpacing - clearance) / 3;
+    if (averageStep <= 0) throw Error('起跳與落地距離總和須小於 3 步基準欄距。');
+
+    const steps = Number(v.steps);
+    const spacing = clearance + averageStep * steps;
+    const markers = Array.from({ length: steps }, (_, i) => {
+      const step = i + 1;
+      const label = step === steps ? '第 ' + step + ' 步（起跳點）' : '第 ' + step + ' 步';
+      return label + ' ' + f(v.landing + averageStep * step) + ' m';
+    });
+
+    return metrics(
+      ['3 步基準欄距', f(threeStepSpacing) + ' m'],
+      [steps + ' 步設定欄距', f(spacing) + ' m'],
+      ['平均步長', f(averageStep) + ' m'],
+      ['起跳位置', f(spacing - v.takeoff) + ' m']
+    ) + '<p>自上一欄起算：落地點 ' + f(v.landing) + ' m ｜ ' + markers.join(' ｜ ') + '</p>'
+      + note('5 步欄距 =（3 步基準欄距 − 起跳與落地距離總和）× 5 ÷ 3 ＋ 起跳與落地距離總和。步點為等步長估算，實際步點請依選手量測調整。')
+      + '<p>訓練法來源：<a href="https://coachesinsider.com/track-x-country/high-hurdles-a-methodical-approach-for-developing-high-hurdles-article/">Karim Abdel Wahab，〈A Methodical Approach for Developing High Hurdles〉</a>（原刊第 12 頁 Chart 1 與 5 步指引）。Chart 1 的 5 步距離是特定選手示例。本工具依輸入的起跳與落地距離計算，不會按身高套用常模。</p>';
+  }
+},
 {tab:'02 長欄調整',title:'400mH 訓練欄距調整',desc:'以速度比例及步數比例估算間距，假設步頻穩定。',fields:[num('speed','比賽速度（%）',100,50,110,1),num('target','目標步數',15,9,21,1),num('current','目前步數',15,9,21,1)],run(v){let d=35*v.speed/100*v.target/v.current;return metrics(['估算訓練欄距',f(d)+' m'],['相對標準欄距',f(d-35)+' m'])+note('公式：35 × 速度比例 × 目標步數 / 目前步數。此為簡化訓練假設，不是原站校正模型。');}},
 {tab:'03 成績預估',title:'400m 平跑與跨欄成績情境',desc:'以個別選手歷次測驗得到的跨欄秒差設定預估區間。',fields:[select('gender','組別',[['men','男子'],['women','女子']],'men'),num('flat','400m 平跑（秒）',55,30,150),select('pattern','欄間策略',['14→15 步','全程15步','15→16 步','全程16步','16→17 步'],'全程15步'),num('low','最小跨欄秒差（示例）',3.5,0,40),num('high','最大跨欄秒差（示例）',4.5,0,40)],run(v){if(v.low>v.high)throw Error('最小秒差不可大於最大秒差。');return metrics(['情境完賽區間',f(v.flat+v.low)+'–'+f(v.flat+v.high)+' s'],['戰術記錄',v.pattern])+note('秒差由教練輸入，預設值僅作操作示例。性別與步數為記錄欄位，不自動套用未驗證常模。');}},
 {tab:'04 Touchdown',title:'400mH Touchdown 分段配速',desc:'依45 / 35 × 9 / 40公尺標準距離，設定後段速度衰減比例，產生目標時間分配。',fields:[select('category','組別',['大學男子','大學女子','高中男子','高中女子','國中男子','國中女子'],'大學男子'),num('goal','目標完賽（秒）',55,35,150),num('fade','末段相對首段時間倍率增幅（%）',20,0,80,1),num('steps','目標欄間步數',15,9,21,1)],run(v){const ds=[45,...Array(9).fill(35),40],weights=ds.map((d,i)=>d*(1+v.fade/100*i/10)*(i===0?1.12:1)),sum=weights.reduce((a,b)=>a+b,0),times=weights.map(w=>v.goal*w/sum);let dist=0,t=0,half=0;rows=times.map((s,i)=>{if(dist<200)half+=s*Math.min(ds[i],200-dist)/ds[i];dist+=ds[i];t+=s;return [i===0?'起跑至 H1':i===10?'H10 至終點':'H'+i+' 至 H'+(i+1),dist,i===0||i===10?'—':v.steps,f(s,3),f(t),i===0?'—':f(t-times[0])];});const gap=times.slice(1,10);return metrics(['首欄',f(times[0])+' s'],['九段欄間',f(gap.reduce((a,b)=>a+b,0))+' s'],['最後40m',f(times[10])+' s'],['前後200m差',f(v.goal-2*half)+' s'],['欄間極差',f(Math.max(...gap)-Math.min(...gap),3)+' s'])+'<div class="scroll"><table><thead><tr>'+['區段','累積距離(m)','步數','區段秒數','累積秒數','首欄後累積'].map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'+note('使用距離與線性衰減權重分配目標總時間，首段權重乘1.12。此為規劃情境，非實測 touchdown；起落地偏移及組別差異未建模。');}}
