@@ -8,17 +8,22 @@ const metric=(label,value)=>'<div class="metric">'+label+'<strong>'+value+'</str
 const metrics=(...items)=>'<div class="metrics">'+items.map(x=>metric(...x)).join('')+'</div>';
 const note=s=>'<p class="note">'+s+'</p>';
 const chart1Reductions = [0, 0.32, 0.64, 0.96];
-const shortHurdleModes = [3, 5].flatMap(steps => chart1Reductions.map(reduction => ({
+const chart1FiveStepSpacing = {
+  men: [13.00, 12.47, 11.93, 11.40],
+  women: [12.00, 11.47, 10.93, 10.40]
+};
+const shortHurdleModes = [3, 5].flatMap(steps => chart1Reductions.map((reduction, level) => ({
   value: steps + '-' + reduction,
-  label: steps + ' 步｜' + (reduction === 0 ? '標準基準' : '基準縮短 ' + f(reduction) + ' m'),
+  label: steps + ' 步｜3 步基準' + (reduction === 0 ? '不縮短' : '縮短 ' + f(reduction) + ' m'),
   steps,
+  level,
   reduction
 })));
 const modes=[
 {
   tab: '01 短欄間距',
   title: '100 / 110m 短欄步點規劃',
-  desc: '3 步基準欄距依文獻 Chart 1 設定，縮短量為 0.32、0.64 或 0.96 公尺。5 步欄距依同一平均步長換算。',
+  desc: '3 步與 5 步欄距均採文獻 Chart 1。選單中的縮短量指 3 步基準欄距，5 步模式會帶入表中同一列的對應欄距。',
   fields: [
     select('gender', '組別', [['women', '女子 100mH'], ['men', '男子 110mH']], 'women'),
     num('height', '身高（cm，記錄用）', 165, 120, 220, 1),
@@ -28,13 +33,13 @@ const modes=[
     num('landing', '落地距離（m）', 1, 0.2, 2.5)
   ],
   run(v) {
-    const { steps, reduction } = shortHurdleModes.find(({ value }) => value === v.shortHurdleMode);
+    const { steps, reduction, level } = shortHurdleModes.find(({ value }) => value === v.shortHurdleMode);
     const threeStepSpacing = rules[v.gender].gap - reduction;
+    const spacing = steps === 5 ? chart1FiveStepSpacing[v.gender][level] : threeStepSpacing;
     const clearance = v.takeoff + v.landing;
-    const averageStep = (threeStepSpacing - clearance) / 3;
-    if (averageStep <= 0) throw Error('起跳與落地距離總和須小於 3 步基準欄距。');
+    const averageStep = (spacing - clearance) / steps;
+    if (averageStep <= 0) throw Error('起跳與落地距離總和須小於設定欄距。');
 
-    const spacing = clearance + averageStep * steps;
     const markers = Array.from({ length: steps }, (_, i) => {
       const step = i + 1;
       const label = step === steps ? '第 ' + step + ' 步（起跳點）' : '第 ' + step + ' 步';
@@ -47,8 +52,8 @@ const modes=[
       ['平均步長', f(averageStep) + ' m'],
       ['起跳位置', f(spacing - v.takeoff) + ' m']
     ) + '<p>自上一欄起算：落地點 ' + f(v.landing) + ' m ｜ ' + markers.join(' ｜ ') + '</p>'
-      + note('5 步欄距 =（3 步基準欄距 − 起跳與落地距離總和）× 5 ÷ 3 ＋ 起跳與落地距離總和。步點為等步長估算，實際步點請依選手量測調整。')
-      + '<p>訓練法來源：<a href="https://coachesinsider.com/track-x-country/high-hurdles-a-methodical-approach-for-developing-high-hurdles-article/">Karim Abdel Wahab，〈A Methodical Approach for Developing High Hurdles〉</a>（原刊第 12 頁 Chart 1 與 5 步指引）。Chart 1 的 5 步距離是特定選手示例。本工具依輸入的起跳與落地距離計算，不會按身高套用常模。</p>';
+      + note('平均步長 =（表列設定欄距 − 起跳與落地距離總和）÷ 欄間步數。選手實測的起跳與落地距離用來估算步點。')
+      + '<p>訓練法來源：<a href="https://coachesinsider.com/track-x-country/high-hurdles-a-methodical-approach-for-developing-high-hurdles-article/">Karim Abdel Wahab，〈A Methodical Approach for Developing High Hurdles〉</a>（原刊第 12 頁 Chart 1）。5 步欄距為該文的訓練示例。</p>';
   }
 },
 {tab:'02 長欄調整',title:'400mH 訓練欄距調整',desc:'以速度比例及步數比例估算間距，假設步頻穩定。',fields:[num('speed','比賽速度（%）',100,50,110,1),num('target','目標步數',15,9,21,1),num('current','目前步數',15,9,21,1)],run(v){let d=35*v.speed/100*v.target/v.current;return metrics(['估算訓練欄距',f(d)+' m'],['相對標準欄距',f(d-35)+' m'])+note('公式：35 × 速度比例 × 目標步數 / 目前步數。此為簡化訓練假設，不是原站校正模型。');}},
