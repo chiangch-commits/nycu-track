@@ -7,31 +7,43 @@ const f=(v,n=2)=>Number(v).toFixed(n);
 const metric=(label,value)=>'<div class="metric">'+label+'<strong>'+value+'</strong></div>';
 const metrics=(...items)=>'<div class="metrics">'+items.map(x=>metric(...x)).join('')+'</div>';
 const note=s=>'<p class="note">'+s+'</p>';
+const shortHurdleModes = [3, 5].flatMap(steps => [
+  { value: steps + '-standard', label: steps + ' 步｜標準基準', steps, reduction: 0 },
+  ...[1, 2, 3].flatMap(level => [
+    {
+      value: steps + '-foot-' + level,
+      label: steps + ' 步｜縮短 ' + level + ' 英呎（' + f(level * 30.48, 1) + ' cm）',
+      steps,
+      reduction: level * 0.3048
+    },
+    {
+      value: steps + '-paper-' + level,
+      label: steps + ' 步｜文獻縮短 ' + level + ' 級（' + level * 32 + ' cm）',
+      steps,
+      reduction: level * 0.32
+    }
+  ])
+]);
 const modes=[
 {
   tab: '01 短欄間距',
   title: '100 / 110m 短欄步點規劃',
-  desc: '先設定 3 步基準欄距。切換至 5 步時，維持平均步長，以增加欄距容納多出的兩步。',
+  desc: '選擇步數與欄距模式。選單中的縮短量以 3 步標準欄距為基準。5 步模式會維持同一平均步長並換算欄距。',
   fields: [
     select('gender', '組別', [['women', '女子 100mH'], ['men', '男子 110mH']], 'women'),
     num('height', '身高（cm，記錄用）', 165, 120, 220, 1),
-    select('steps', '欄間步數', [3, 5], 3),
-    select('short', '3 步基準縮短級數', [0, 1, 2, 3], 0),
-    select('shortUnit', '每級縮短距離', [
-      ['foot', '0.3048 m（精確 1 英呎）'],
-      ['paper', '0.32 m（文獻 Chart 1）']
-    ], 'foot'),
+    select('shortHurdleMode', '欄間步數與欄距模式',
+      shortHurdleModes.map(({ value, label }) => [value, label]), '3-standard'),
     num('takeoff', '起跳距離（m）', 2, 0.5, 3.5),
     num('landing', '落地距離（m）', 1, 0.2, 2.5)
   ],
   run(v) {
-    const reductionPerLevel = v.shortUnit === 'paper' ? 0.32 : 0.3048;
-    const threeStepSpacing = rules[v.gender].gap - v.short * reductionPerLevel;
+    const { steps, reduction } = shortHurdleModes.find(({ value }) => value === v.shortHurdleMode);
+    const threeStepSpacing = rules[v.gender].gap - reduction;
     const clearance = v.takeoff + v.landing;
     const averageStep = (threeStepSpacing - clearance) / 3;
     if (averageStep <= 0) throw Error('起跳與落地距離總和須小於 3 步基準欄距。');
 
-    const steps = Number(v.steps);
     const spacing = clearance + averageStep * steps;
     const markers = Array.from({ length: steps }, (_, i) => {
       const step = i + 1;
