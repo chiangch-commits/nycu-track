@@ -7,33 +7,23 @@ const f=(v,n=2)=>Number(v).toFixed(n);
 const metric=(label,value)=>'<div class="metric">'+label+'<strong>'+value+'</strong></div>';
 const metrics=(...items)=>'<div class="metrics">'+items.map(x=>metric(...x)).join('')+'</div>';
 const note=s=>'<p class="note">'+s+'</p>';
-const shortHurdleModes = [3, 5].flatMap(steps => [
-  { value: steps + '-standard', label: steps + ' 步｜標準基準', steps, reduction: 0 },
-  ...[1, 2, 3].flatMap(level => [
-    {
-      value: steps + '-foot-' + level,
-      label: steps + ' 步｜縮短 ' + level + ' 英呎（' + f(level * 30.48, 1) + ' cm）',
-      steps,
-      reduction: level * 0.3048
-    },
-    {
-      value: steps + '-paper-' + level,
-      label: steps + ' 步｜文獻縮短 ' + level + ' 級（' + level * 32 + ' cm）',
-      steps,
-      reduction: level * 0.32
-    }
-  ])
-]);
+const chart1Reductions = [0, 0.32, 0.64, 0.96];
+const shortHurdleModes = [3, 5].flatMap(steps => chart1Reductions.map(reduction => ({
+  value: steps + '-' + reduction,
+  label: steps + ' 步｜' + (reduction === 0 ? '標準基準' : '基準縮短 ' + f(reduction) + ' m'),
+  steps,
+  reduction
+})));
 const modes=[
 {
   tab: '01 短欄間距',
   title: '100 / 110m 短欄步點規劃',
-  desc: '選擇步數與欄距模式。選單中的縮短量以 3 步標準欄距為基準。5 步模式會維持同一平均步長並換算欄距。',
+  desc: '3 步基準欄距依文獻 Chart 1 設定，縮短量為 0.32、0.64 或 0.96 公尺。5 步欄距依同一平均步長換算。',
   fields: [
     select('gender', '組別', [['women', '女子 100mH'], ['men', '男子 110mH']], 'women'),
     num('height', '身高（cm，記錄用）', 165, 120, 220, 1),
     select('shortHurdleMode', '欄間步數與欄距模式',
-      shortHurdleModes.map(({ value, label }) => [value, label]), '3-standard'),
+      shortHurdleModes.map(({ value, label }) => [value, label]), '3-0'),
     num('takeoff', '起跳距離（m）', 2, 0.5, 3.5),
     num('landing', '落地距離（m）', 1, 0.2, 2.5)
   ],
